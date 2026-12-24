@@ -1,0 +1,441 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// =========================
+// ENUMS
+// =========================
+
+enum Role {
+  ADMIN
+  GURU
+  SISWA
+}
+
+enum JenisSoal {
+  PG
+  PGK
+  BENAR_SALAH
+}
+
+enum StatusMataUjian {
+  DRAFT
+  SIAP
+}
+
+enum StatusKode {
+  AKTIF
+  DIHAPUS
+  KEDALUWARSA
+}
+
+enum StatusPengerjaan {
+  BELUM_MENGIKUTI
+  SEDANG_MENGERJAKAN
+  BELUM_SELESAI
+  SELESAI
+}
+
+enum StatusKehadiran {
+  HADIR
+  ALFA
+  SAKIT
+  IZIN
+}
+
+enum KeputusanAdmin {
+  MENUNGGU
+  DISETUJUI
+  DITOLAK
+}
+
+enum JenisPelanggaran {
+  PINDAH_APLIKASI
+  BACKGROUND
+  SPLIT_SCREEN
+  LAINNYA
+}
+
+// =========================
+// 1. PENGGUNA & MASTER DATA
+// =========================
+
+model User {
+  id        String   @id @default(cuid())
+  username  String   @unique
+  password  String
+  nama      String
+  role      Role
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  admin Admin?
+  guru  Guru?
+  siswa Siswa?
+
+  @@index([role, isActive])
+}
+
+model Admin {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  resetPerangkatLogs    ResetPerangkatLog[]
+  perpanjanganWaktuLogs PerpanjanganWaktuLog[]
+  keputusanPelanggaran  RiwayatPelanggaran[]
+}
+
+model Guru {
+  id     String  @id @default(cuid())
+  userId String  @unique
+  nip    String? @unique
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  penugasan GuruMataPelajaran[]
+  mataUjian MataUjian[]
+}
+
+model Jurusan {
+  id        String   @id @default(cuid())
+  nama      String   @unique
+  kode      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  kelas     Kelas[]
+  penugasan GuruMataPelajaran[]
+  mataUjian MataUjian[]
+}
+
+model Kelas {
+  id        String   @id @default(cuid())
+  nama      String   @unique
+  tingkat   String?
+  jurusanId String?
+  jurusan   Jurusan? @relation(fields: [jurusanId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  siswa             Siswa[]
+  penugasan         GuruMataPelajaran[]
+  mataUjian         MataUjian[]
+  pelaksanaanUjians PelaksanaanUjianKelas[]
+
+  @@index([jurusanId])
+}
+
+model Siswa {
+  id            String    @id @default(cuid())
+  userId        String    @unique
+  nis           String    @unique
+  nisn          String?   @unique
+  kelasId       String
+  deviceId      String?
+  deviceBoundAt DateTime?
+  isDeviceBound Boolean   @default(false)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kelas Kelas @relation(fields: [kelasId], references: [id], onDelete: Restrict)
+
+  sesiUjian          SesiUjian[]
+  hasilUjian         HasilUjian[]
+  resetPerangkatLogs ResetPerangkatLog[]
+
+  @@index([kelasId])
+  @@index([deviceId])
+}
+
+model ResetPerangkatLog {
+  id         String   @id @default(cuid())
+  siswaId    String
+  adminId    String
+  oldDevice  String?
+  alasan     String   @db.Text
+  createdAt  DateTime @default(now())
+
+  siswa Siswa @relation(fields: [siswaId], references: [id], onDelete: Cascade)
+  admin Admin @relation(fields: [adminId], references: [id], onDelete: Restrict)
+
+  @@index([siswaId])
+}
+
+model MataPelajaran {
+  id        String   @id @default(cuid())
+  nama      String   @unique
+  kode      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  penugasan GuruMataPelajaran[]
+  mataUjian MataUjian[]
+}
+
+// =========================
+// 2. PENUGASAN GURU
+// =========================
+
+model GuruMataPelajaran {
+  id              String   @id @default(cuid())
+  guruId          String
+  mataPelajaranId String
+  kelasId         String
+  jurusanId       String?
+  // Unique key gabungan untuk mencegah duplikasi penugasan (termasuk saat jurusanId null)
+  kombinasiKey    String   @unique
+  createdAt       DateTime @default(now())
+
+  guru          Guru          @relation(fields: [guruId], references: [id], onDelete: Cascade)
+  mataPelajaran MataPelajaran @relation(fields: [mataPelajaranId], references: [id], onDelete: Cascade)
+  kelas         Kelas         @relation(fields: [kelasId], references: [id], onDelete: Cascade)
+  jurusan       Jurusan?      @relation(fields: [jurusanId], references: [id], onDelete: SetNull)
+
+  @@index([guruId])
+  @@index([mataPelajaranId, kelasId])
+}
+
+// =========================
+// 3. MATA UJIAN & BANK SOAL
+// =========================
+
+model MataUjian {
+  id              String          @id @default(cuid())
+  nama            String
+  guruId          String
+  mataPelajaranId String
+  kelasId         String
+  jurusanId       String?
+  status          StatusMataUjian @default(DRAFT)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  guru          Guru          @relation(fields: [guruId], references: [id], onDelete: Restrict)
+  mataPelajaran MataPelajaran @relation(fields: [mataPelajaranId], references: [id], onDelete: Restrict)
+  kelas         Kelas         @relation(fields: [kelasId], references: [id], onDelete: Restrict)
+  jurusan       Jurusan?      @relation(fields: [jurusanId], references: [id], onDelete: SetNull)
+
+  soal              Soal[]
+  pelaksanaanUjians PelaksanaanUjian[]
+
+  @@index([guruId])
+  @@index([mataPelajaranId, kelasId])
+}
+
+model Soal {
+  id          String    @id @default(cuid())
+  mataUjianId String
+  jenis       JenisSoal
+  pertanyaan   String    @db.LongText
+  gambarUrl    String?
+  gambarPosisi String    @default("center")
+  urutan       Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  mataUjian MataUjian        @relation(fields: [mataUjianId], references: [id], onDelete: Cascade)
+  pilihan   PilihanJawaban[]
+
+  @@index([mataUjianId])
+}
+
+model PilihanJawaban {
+  id        String  @id @default(cuid())
+  soalId    String
+  teks      String  @db.LongText
+  gambarUrl String?
+  isBenar   Boolean @default(false)
+  urutan    Int     @default(0)
+
+  soal Soal @relation(fields: [soalId], references: [id], onDelete: Cascade)
+
+  @@index([soalId])
+}
+
+// =========================
+// 4. PELAKSANAAN, KODE, & SNAPSHOT
+// =========================
+
+model PelaksanaanUjian {
+  id            String   @id @default(cuid())
+  nama          String
+  mataUjianId   String
+  waktuMulai    DateTime
+  waktuSelesai  DateTime
+  durasiMenit   Int
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  mataUjian MataUjian @relation(fields: [mataUjianId], references: [id], onDelete: Restrict)
+
+  kodeUjian    KodeUjian?
+  kelasPeserta PelaksanaanUjianKelas[]
+  soalSnapshot SoalSnapshot[]
+  sesiUjian    SesiUjian[]
+  hasilUjian   HasilUjian[]
+
+  @@index([waktuMulai, waktuSelesai])
+}
+
+model KodeUjian {
+  id                 String     @id @default(cuid())
+  pelaksanaanUjianId String     @unique
+  kode               String     @unique @db.Char(6)
+  status             StatusKode @default(AKTIF)
+  deletedAt          DateTime?
+  createdAt          DateTime   @default(now())
+
+  pelaksanaanUjian PelaksanaanUjian @relation(fields: [pelaksanaanUjianId], references: [id], onDelete: Cascade)
+}
+
+model PelaksanaanUjianKelas {
+  id                 String @id @default(cuid())
+  pelaksanaanUjianId String
+  kelasId            String
+
+  pelaksanaanUjian PelaksanaanUjian @relation(fields: [pelaksanaanUjianId], references: [id], onDelete: Cascade)
+  kelas            Kelas            @relation(fields: [kelasId], references: [id], onDelete: Cascade)
+
+  @@unique([pelaksanaanUjianId, kelasId])
+}
+
+model SoalSnapshot {
+  id                 String    @id @default(cuid())
+  pelaksanaanUjianId String
+  soalAsliId         String?
+  jenis              JenisSoal
+  pertanyaan         String    @db.LongText
+  gambarUrl          String?
+  gambarPosisi       String    @default("center")
+  urutanAsli         Int       @default(0)
+
+  pelaksanaanUjian PelaksanaanUjian         @relation(fields: [pelaksanaanUjianId], references: [id], onDelete: Cascade)
+  pilihan          PilihanJawabanSnapshot[]
+  jawabanSiswa     JawabanSiswa[]
+
+  @@index([pelaksanaanUjianId])
+}
+
+model PilihanJawabanSnapshot {
+  id             String  @id @default(cuid())
+  soalSnapshotId String
+  teks           String  @db.LongText
+  gambarUrl      String?
+  isBenar        Boolean @default(false)
+  urutanAsli     Int     @default(0)
+
+  soalSnapshot SoalSnapshot @relation(fields: [soalSnapshotId], references: [id], onDelete: Cascade)
+
+  @@index([soalSnapshotId])
+}
+
+// =========================
+// 5. SESI, JAWABAN, PELANGGARAN, & PERPANJANGAN
+// =========================
+
+model SesiUjian {
+  id                 String           @id @default(cuid())
+  pelaksanaanUjianId String
+  siswaId            String
+  deviceId           String
+  status             StatusPengerjaan @default(SEDANG_MENGERJAKAN)
+  waktuMulai         DateTime         @default(now())
+  batasAkhir         DateTime
+  waktuSelesai       DateTime?
+  urutanSoalJson     Json             // Array ID SoalSnapshot teracak
+  urutanPilihanJson  Json             // Map { soalSnapshotId: [pilihanSnapshotId...] }
+  jumlahPelanggaran  Int              @default(0)
+  adaKendalaTeknis   Boolean          @default(false)
+  keputusanAdmin     KeputusanAdmin?
+  alasanKeputusan    String?          @db.Text
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  pelaksanaanUjian PelaksanaanUjian @relation(fields: [pelaksanaanUjianId], references: [id], onDelete: Cascade)
+  siswa            Siswa            @relation(fields: [siswaId], references: [id], onDelete: Cascade)
+
+  jawabanSiswa          JawabanSiswa[]
+  riwayatPelanggaran    RiwayatPelanggaran[]
+  perpanjanganWaktuLogs PerpanjanganWaktuLog[]
+
+  @@unique([pelaksanaanUjianId, siswaId])
+  @@index([status])
+  @@index([pelaksanaanUjianId, status])
+}
+
+model JawabanSiswa {
+  id             String   @id @default(cuid())
+  sesiUjianId    String
+  soalSnapshotId String
+  pilihanIdsJson Json     // Array ID PilihanJawabanSnapshot yang dipilih
+  raguRagu       Boolean  @default(false)
+  updatedAt      DateTime @updatedAt
+
+  sesiUjian    SesiUjian    @relation(fields: [sesiUjianId], references: [id], onDelete: Cascade)
+  soalSnapshot SoalSnapshot @relation(fields: [soalSnapshotId], references: [id], onDelete: Cascade)
+
+  @@unique([sesiUjianId, soalSnapshotId])
+}
+
+model RiwayatPelanggaran {
+  id               String           @id @default(cuid())
+  sesiUjianId      String
+  jenis            JenisPelanggaran
+  pelanggaranKe    Int
+  keterangan       String?          @db.Text
+  keputusanAdmin   KeputusanAdmin?
+  adminId          String?
+  alasanKeputusan  String?          @db.Text
+  waktuKejadian    DateTime         @default(now())
+  waktuKeputusan   DateTime?
+
+  sesiUjian SesiUjian @relation(fields: [sesiUjianId], references: [id], onDelete: Cascade)
+  admin     Admin?    @relation(fields: [adminId], references: [id], onDelete: SetNull)
+
+  @@index([sesiUjianId])
+}
+
+model PerpanjanganWaktuLog {
+  id               String   @id @default(cuid())
+  sesiUjianId      String
+  adminId          String
+  durasiMenit      Int
+  batasAkhirLama   DateTime
+  batasAkhirBaru   DateTime
+  alasan           String   @db.Text
+  createdAt        DateTime @default(now())
+
+  sesiUjian SesiUjian @relation(fields: [sesiUjianId], references: [id], onDelete: Cascade)
+  admin     Admin     @relation(fields: [adminId], references: [id], onDelete: Restrict)
+
+  @@index([sesiUjianId])
+}
+
+// =========================
+// 6. HASIL & KEHADIRAN
+// =========================
+
+model HasilUjian {
+  id                 String           @id @default(cuid())
+  pelaksanaanUjianId String
+  siswaId            String
+  statusKehadiran    StatusKehadiran  @default(HADIR)
+  statusPengerjaan   StatusPengerjaan @default(BELUM_MENGIKUTI)
+  keteranganAdmin    String?          @db.Text
+  totalSkor          Decimal?         @db.Decimal(10, 6)
+  skorMaksimal       Int?
+  nilaiAkhir         Decimal?         @db.Decimal(8, 4)
+  detailSkorJson     Json?
+  updatedAt          DateTime         @updatedAt
+
+  pelaksanaanUjian PelaksanaanUjian @relation(fields: [pelaksanaanUjianId], references: [id], onDelete: Cascade)
+  siswa            Siswa            @relation(fields: [siswaId], references: [id], onDelete: Cascade)
+
+  @@unique([pelaksanaanUjianId, siswaId])
+  @@index([pelaksanaanUjianId])
+}

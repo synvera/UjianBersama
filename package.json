@@ -1,0 +1,13 @@
+{
+  "name": "ujianbersama",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Platform Computer Based Test (CBT) UjianBersama",
+  "scripts": {
+    "dev:api": "pnpm --filter @ujianbersama/api start:dev",
+    "build:api": "pnpm --filter @ujianbersama/api build",
+    "prisma:generate": "pnpm --filter @ujianbersama/api exec prisma generate",
+    "prisma:migrate": "pnpm --filter @ujianbersama/api exec prisma migrate dev",
+    "prisma:studio": "pnpm --filter @ujianbersama/api exec prisma studio"
+  }
+}
