@@ -1,194 +1,180 @@
 # UjianBersama
 
-UjianBersama adalah platform Computer Based Test (CBT) berbasis monorepo untuk lingkungan sekolah (SMP, SMA, dan SMK) yang mengadaptasi proses ujian konvensional berbasis kertas ke dalam media digital menggunakan perangkat seluler siswa. Sistem ini dirancang untuk menjawab tantangan penyelenggaraan ujian sekolah berskala besar—seperti keamanan kerahasiaan soal, pemisahan kewenangan antarperan, pencegahan kecurangan perangkat, konsistensi penilaian otomatis, serta monitoring sesi secara real-time—dalam satu instalasi server dan database terpisah untuk setiap sekolah.
+**Platform Computer Based Test (CBT) Terintegrasi untuk Sekolah Modern**
+
+UjianBersama adalah platform ujian digital (*Computer Based Test*) berbasis monorepo yang dirancang khusus untuk memenuhi kebutuhan operasional sekolah jenjang SMP, SMA, dan SMK. Sistem ini mengadaptasi prosedur penyelenggaraan ujian konvensional berbasis kertas ke dalam perangkat seluler siswa tanpa mengubah struktur pembagian tugas resmi di sekolah. Dengan arsitektur terisolasi per sekolah, pengamanan perangkat tingkat lanjut, snapshot soal otomatis, serta kapasitas hingga **3.000 siswa aktif bersamaan**, UjianBersama menghadirkan standar keandalan, integritas, dan kerahasiaan setara infrastruktur ujian institusional.
 
 ---
 
 ## Daftar Isi
 
-1. [Tentang Proyek](#tentang-proyek)
-2. [Fitur Utama](#fitur-utama)
-3. [Arsitektur dan Teknologi](#arsitektur-dan-teknologi)
-4. [Skema Database](#skema-database)
-5. [Alur Pengguna](#alur-pengguna)
-6. [Aturan Penting Sistem](#aturan-penting-sistem)
-7. [Cara Menjalankan Proyek](#cara-menjalankan-proyek)
-8. [Lisensi dan Kontribusi](#lisensi-dan-kontribusi)
+1. [Mengapa UjianBersama](#mengapa-ujianbersama)
+2. [Model Arsitektur dan Kapasitas](#model-arsitektur-dan-kapasitas)
+3. [Tata Kelola Peran dan Pembagian Tugas](#tata-kelola-peran-dan-pembagian-tugas)
+4. [Fitur Unggulan Produk](#fitur-unggulan-produk)
+5. [Arsitektur Teknis dan Stack Teknologi](#arsitektur-teknis-dan-stack-teknologi)
+6. [Desain Skema Database](#desain-skema-database)
+7. [Alur Operasional End-to-End](#alur-operasional-end-to-end)
+8. [Kebijakan Keamanan, Integritas, dan Penilaian](#kebijakan-keamanan-integritas-dan-penilaian)
+9. [Panduan Instalasi dan Deployment](#panduan-instalasi-dan-deployment)
+10. [Operasional, Backup, dan Pemulihan Data](#operasional-backup-dan-pemulihan-data)
+11. [Lisensi dan Dukungan](#lisensi-dan-dukungan)
 
 ---
 
-## Tentang Proyek
+## Mengapa UjianBersama
 
-### Latar Belakang
+Transformasi dari ujian kertas menuju ujian digital sering kali gagal karena dua hal: ketidaksesuaian sistem dengan tata kelola sekolah yang sebenarnya, serta kerentanan teknis saat diakses ribuan siswa secara serentak. UjianBersama menyelesaikan kedua tantangan tersebut melalui empat pilar utama:
 
-Penyelenggaraan ujian konvensional berbasis kertas membutuhkan biaya cetak, distribusi, pengawasan administrasi manual, serta waktu koreksi yang panjang. Selain itu, transisi menuju ujian digital sering kali menemui kendala operasional apabila sistem tidak mematuhi pembagian tugas sekolah yang sebenarnya, seperti bercampurnya hak akses antara administrator sistem dan guru mata pelajaran.
-
-### Tujuan
-
-UjianBersama bertujuan menyediakan platform ujian digital yang:
-
-- Mempertahankan struktur pembagian tugas sekolah antara Admin Ujian, Guru, Siswa, Panitia Ujian (non-akun), dan Pengawas Ruangan (non-akun).
-- Menjaga kerahasiaan naskah soal dan kunci jawaban dari pihak yang tidak berwenang.
-- Menjamin integritas data ujian melalui mekanisme snapshot soal otomatis dan timer terpusat pada server.
-- Mendukung kapasitas hingga 3.000 siswa aktif bersamaan untuk setiap instalasi sekolah.
-
-### Gambaran Umum Cara Kerja
-
-Setiap sekolah menjalankan satu server, satu database MariaDB, dan satu basis kode aplikasi yang sama tanpa perlu melakukan fork kode per sekolah. Website digunakan oleh Admin dan Guru sesuai peran masing-masing, sedangkan aplikasi mobile berbasis Expo digunakan oleh Siswa untuk mengerjakan ujian. Seluruh komunikasi API dan penyajian media soal dipusatkan melalui reverse proxy Nginx.
+| Pilar | Pendekatan Konvensional | Solusi UjianBersama |
+|---|---|---|
+| **Tata Kelola Peran** | Hak akses bercampur sehingga administrator berpotensi melihat isi soal dan guru melihat rekap nilai. | Pemisahan kewenangan ketat di level API dan database: Admin mengelola pelaksanaan dan hasil tanpa melihat soal; Guru mengelola soal tanpa melihat nilai. |
+| **Integritas Pelaksanaan** | Perubahan naskah atau kendala perangkat mengganggu keadilan ujian. | Mekanisme snapshot soal otomatis, timer terpusat di server, *device binding* satu akun satu perangkat, dan penanganan pelanggaran terstruktur. |
+| **Efisiensi Koreksi** | Koreksi manual memakan waktu dan rentan kesalahan hitung. | Penilaian otomatis berpresisi tinggi untuk PG, PGK (dengan penalti proporsional), dan Benar/Salah, lengkap dengan ekspor rekap `.xlsx` per kelas. |
+| **Kesiapan Skala Sekolah** | Aplikasi berbasis web rentan disalahgunakan dengan berpindah tab atau terputus saat beban puncak. | Aplikasi mobile khusus siswa dengan deteksi keluar aplikasi/notifikasi, *autosave* real-time, dan optimasi untuk 3.000 siswa aktif bersamaan per sekolah. |
 
 ---
 
-## Fitur Utama
+## Model Arsitektur dan Kapasitas
 
-### Admin
+UjianBersama mengusung model **Single-Codebase, Isolated-Deployment**:
 
-- Mengelola data master: Siswa (input manual dan impor Excel), Guru, Kelas, Jurusan (opsional), Mata Pelajaran, serta status akun pengguna.
-- Menetapkan penugasan Guru berdasarkan kombinasi Mata Pelajaran, Kelas, dan Jurusan (jika digunakan), dengan validasi pencegahan penugasan ganda.
-- Melihat informasi umum Mata Ujian (nama, guru pemilik, mata pelajaran, kelas/jurusan, jumlah soal, status) tanpa akses ke daftar soal, isi soal, maupun kunci jawaban.
-- Membuat Pelaksanaan Ujian dengan memilih Mata Ujian yang telah memiliki minimal satu soal dan satu atau beberapa kelas peserta.
-- Mengelola kode ujian 6 digit bersama, termasuk menyalin kode, memantau status, dan menghapus kode secara manual.
-- Melakukan reset ikatan perangkat (device binding) siswa apabila siswa mengganti perangkat karena rusak, hilang, atau alasan sah lainnya.
-- Memantau jalannya ujian, sisa waktu, jumlah soal terjawab, pelanggaran, dan kendala teknis secara real-time.
-- Memberikan keputusan Setujui atau Tolak (disertai alasan) terhadap sesi yang terkunci atau mengalami kendala teknis.
-- Mencatat status kehadiran siswa (`HADIR`, `ALFA`, `SAKIT`, `IZIN`) berdasarkan laporan Pengawas Ruangan.
-- Mengakses seluruh hasil ujian yang dikelompokkan per kelas dan mengekspornya ke format `.xlsx`.
-
-### Guru
-
-- Melihat daftar penugasan Mata Pelajaran beserta Kelas/Jurusan yang ditetapkan oleh Admin.
-- Membuat, melihat, mengedit, dan menghapus Mata Ujian berdasarkan penugasan miliknya sendiri.
-- Mengelola bank soal internal per Mata Ujian untuk tiga jenis soal: Pilihan Ganda (PG), Pilihan Ganda Kompleks (PGK), dan Benar/Salah.
-- Menyisipkan teks berformat (Bold, Italic, Underline), tabel HTML dasar, notasi rumus matematika, serta mengunggah dan menghapus gambar/foto soal (disimpan pada volume persisten server dan disajikan melalui Nginx).
-- Mengelola pilihan jawaban dan kunci jawaban dengan validasi otomatis khusus soal PGK.
-
-### Siswa
-
-- Login menggunakan akun yang diberikan Admin pada satu perangkat terdaftar (device binding).
-- Memasukkan kode ujian 6 digit bersama dan melakukan verifikasi informasi ujian (nama mata pelajaran, nama ujian, kelas, jumlah soal, dan durasi).
-- Mengerjakan soal satu per halaman dengan navigasi lompat nomor soal dan penanda ragu-ragu.
-- Melihat tampilan gambar soal yang dimuat langsung dari server serta notasi rumus yang telah diformat.
-- Menyimpan jawaban secara otomatis (autosave) selama sesi berlangsung dengan timer yang mengacu pada waktu server.
-- Menyelesaikan ujian melalui modal konfirmasi atau berakhir otomatis saat batas waktu tercapai.
-
-### Sorotan Fitur Teknis
-
-| Fitur | Deskripsi Ringkas |
-|---|---|
-| Snapshot Soal Otomatis | Seluruh soal, opsi, dan kunci jawaban disalin saat Pelaksanaan Ujian dibuat agar perubahan soal asli tidak memengaruhi ujian yang berjalan. |
-| Kode Ujian 6 Digit Bersama | Satu Pelaksanaan Ujian menggunakan satu kode 6 digit unik untuk seluruh kelas peserta. |
-| Pengacakan Stabil | Urutan soal dan opsi jawaban (PG/PGK) diacak satu kali saat sesi dimulai dan tetap konsisten selama sesi berlangsung. |
-| Autosave | Jawaban siswa dikirim dan disimpan otomatis ke backend setiap kali terjadi perubahan. |
-| Penilaian Otomatis | Mendukung perhitungan otomatis untuk PG, PGK (dengan penalti proporsional dan batas minimum nol), serta Benar/Salah. |
-| Device Binding | Setiap akun siswa hanya terikat pada satu perangkat pada satu waktu; reset hanya dapat dilakukan oleh Admin. |
-| Penanganan Pelanggaran | Aktivitas keluar aplikasi, panggilan masuk, dan notifikasi sistem dicatat sebagai pelanggaran. |
-| Monitoring Real-Time | Admin memantau status pengerjaan, sisa waktu, pelanggaran, dan kendala teknis secara otomatis tanpa refresh manual. |
-| Ekspor Nilai `.xlsx` | Rekap nilai disajikan dan diunduh per kelas peserta dalam format Microsoft Excel (`.xlsx`). |
+* **Isolasi Data Penuh per Sekolah:** Setiap sekolah mengoperasikan satu server, satu database MariaDB, dan satu direktori penyimpanan media tersendiri. Tidak ada pencampuran data antarsekolah.
+* **Satu Basis Kode Terpadu:** Seluruh sekolah menggunakan basis kode monorepo yang sama tanpa perlu melakukan *fork* kode. Identitas sekolah (nama, logo, warna, dan konfigurasi aplikasi mobile) dikelola melalui konfigurasi *branding*.
+* **Target Kapasitas Terukur:** Dirancang untuk melayani hingga **3.000 siswa aktif bersamaan** dalam satu instalasi sekolah melalui optimasi indeks database, *connection pooling*, pengacakan stabil di sisi server, *autosave* ringan, serta penyajian aset statis dan gambar soal langsung melalui Nginx.
 
 ---
 
-## Arsitektur dan Teknologi
+## Tata Kelola Peran dan Pembagian Tugas
+
+Sistem mempertahankan peran resmi penyelenggaraan ujian sekolah. Panitia Ujian dan Pengawas Ruangan tetap menjalankan tugas operasional di lapangan tanpa memerlukan akun aplikasi.
+
+### Matriks Kewenangan Sistem
+
+| Aktivitas / Hak Akses | Admin Ujian | Guru | Siswa |
+|---|:---:|:---:|:---:|
+| Mengelola data master (Siswa, Guru, Kelas, Jurusan, Mapel) | Ya | Tidak | Tidak |
+| Menetapkan penugasan Guru (Mapel + Kelas/Jurusan) | Ya | Tidak | Tidak |
+| Melihat penugasan Mata Pelajaran | Seluruhnya | Miliknya sendiri | Tidak |
+| Membuat, mengedit, dan menghapus Mata Ujian | Tidak | Miliknya sendiri | Tidak |
+| Melihat informasi umum Mata Ujian | Seluruhnya | Miliknya sendiri | Hanya saat verifikasi |
+| Mengelola dan melihat isi soal serta kunci jawaban | Tidak | Miliknya sendiri | Hanya soal snapshot (tanpa kunci) |
+| Membuat Pelaksanaan Ujian & mengelola Kode Ujian | Ya | Tidak | Tidak |
+| Melakukan reset ikatan perangkat (*device binding*) siswa | Ya | Tidak | Tidak |
+| Memantau sesi ujian & memutuskan status kelanjutan | Ya | Tidak | Tidak |
+| Mencatat kehadiran (`HADIR`, `ALFA`, `SAKIT`, `IZIN`) | Ya | Tidak | Tidak |
+| Mengakses rekap nilai dan ekspor `.xlsx` per kelas | Ya | Tidak | Tidak |
+
+*Seluruh pembatasan hak akses dan kepemilikan data diverifikasi secara ketat pada layer backend untuk setiap permintaan API, tidak hanya pada antarmuka frontend.*
+
+### Fleksibilitas Penugasan Lintas Jenjang
+
+* **SMP / SMA:** Penugasan Guru dibedakan berdasarkan kombinasi **Mata Pelajaran** dan **Kelas** (tanpa memerlukan Jurusan).
+* **SMK:** Penugasan Guru mendukung kombinasi **Mata Pelajaran**, **Kelas**, dan **Jurusan** (misalnya Matematika untuk RPL, TKJ, dan DKV oleh Guru berbeda).
+* **Aturan Keunikan:** Satu kombinasi Mata Pelajaran dan Kelas/Jurusan hanya dapat ditugaskan kepada satu Guru dalam satu sekolah. Perubahan penugasan oleh Admin tidak otomatis memindahkan kepemilikan Mata Ujian yang sudah dibuat sebelumnya.
+
+---
+
+## Fitur Unggulan Produk
+
+### 1. Portal Website Admin
+* **Manajemen Data Terpadu:** Input manual maupun impor massal data siswa menggunakan template Excel dengan validasi format, deteksi duplikat, dan laporan baris berhasil/gagal.
+* **Pembuatan Pelaksanaan Ujian:** Pemilihan Mata Ujian yang layak (minimal 1 soal), pemilihan banyak kelas peserta sekaligus (*multi-select*), jadwal buka-tutup, dan durasi pengerjaan.
+* **Pengelolaan Kode Ujian Bersama:** Penerbitan satu kode 6 digit unik untuk seluruh kelas peserta dalam satu Pelaksanaan Ujian, lengkap dengan tombol salin dan opsi **Hapus Kode** manual.
+* **Monitoring Sesi Real-Time:** Pemantauan status pengerjaan, sisa waktu, jumlah soal terjawab, jumlah pelanggaran, dan kendala teknis secara otomatis tanpa perlu *refresh* manual, dilengkapi aksi **Setujui** atau **Tolak** (beserta alasan).
+* **Rekapitulasi & Ekspor `.xlsx`:** Penyajian nilai terkelompok per kelas (`Satu tabel = satu kelas`) yang mencakup seluruh siswa peserta beserta status kehadiran dan pengerjaan, siap diunduh dalam format `.xlsx` dengan pembulatan maksimal dua desimal berkoma.
+
+### 2. Portal Website Guru
+* **Ruang Kerja Penyusunan Soal:** Antarmuka terfokus yang memisahkan formulir input soal (bagian atas) dan daftar soal tersimpan (bagian bawah).
+* **Dukungan Konten Kaya:** Mendukung teks berformat (*Bold*, *Italic*, *Underline*), tabel HTML dasar, notasi rumus matematika/sains, serta unggah dan hapus foto soal yang disimpan pada volume persisten server.
+* **Tiga Format Soal Tervalidasi:** Pilihan Ganda (PG), Pilihan Ganda Kompleks (PGK) dengan validasi otomatis minimal 2 kunci benar dan minimal 1 pengecoh, serta Benar/Salah.
+* **Bank Soal Internal:** Setiap Mata Ujian memiliki bank soal terisolasi yang tidak bercampur dengan Mata Pelajaran atau Guru lain.
+
+### 3. Aplikasi Mobile Siswa
+* **Keamanan Satu Akun Satu Perangkat (*Device Binding*):** Mengikat akun siswa ke satu perangkat fisik saat login pertama untuk mencegah joki atau akses ganda.
+* **Verifikasi Pra-Ujian:** Menampilkan rincian penting sebelum ujian dimulai (Mata Pelajaran, Nama Ujian, Kelas, Jumlah Soal, dan Durasi) beserta peringatan tata tertib perangkat.
+* **Pengerjaan Fokus Satu Soal per Halaman:** Navigasi lompat nomor soal dengan penanda ragu-ragu, *timer* mengacu pada waktu server, pemuatan gambar soal langsung dari server Nginx, serta pemformatan rumus matematika ke notasi visual yang rapi.
+* **Penyimpanan Otomatis (*Autosave*):** Setiap pilihan jawaban dikirim dan disimpan otomatis ke server sehingga aman dari gangguan koneksi sesaat.
+
+---
+
+## Arsitektur Teknis dan Stack Teknologi
 
 ### Stack Teknologi
 
-| Komponen | Teknologi |
-|---|---|
-| Backend API | NestJS |
-| ORM | Prisma (`provider = "mysql"`) |
-| Database | MariaDB |
-| Website Admin dan Guru | React + TypeScript |
-| Aplikasi Mobile Siswa | React Native + Expo + TypeScript |
-| Navigasi Mobile | React Navigation |
-| Deployment | Docker + Docker Compose |
-| Reverse Proxy | Nginx |
+| Lapisan | Teknologi | Peran |
+|---|---|---|
+| Backend API | NestJS | Logika bisnis, autentikasi/otorisasi JWT, validasi, snapshot, penilaian, SSE monitoring |
+| ORM | Prisma (`provider = "mysql"`) | Pemodelan skema database, migrasi, dan akses data bertipe aman |
+| Database | MariaDB | Penyimpanan data relasional transaksional |
+| Website Admin & Guru | React + TypeScript | Antarmuka manajemen sekolah, penyusunan soal, monitoring, dan ekspor laporan |
+| Aplikasi Mobile Siswa | React Native + Expo + TypeScript | Aplikasi ujian mobile lintas platform untuk perangkat siswa |
+| Navigasi Mobile | React Navigation | Pengelolaan alur layar dari login hingga penyelesaian ujian |
+| Orkestrasi & Deployment | Docker + Docker Compose | Kemasan lingkungan terisolasi yang konsisten untuk setiap sekolah |
+| Reverse Proxy & Media | Nginx | Perutean trafik `/`, `/api`, dan penyajian cepat file gambar statis `/uploads/` |
 
 ### Struktur Monorepo
 
 ```text
 UjianBersama/
 ├── apps/
-│   ├── api/                  # Backend NestJS, skema Prisma, controller, service
-│   ├── web/                  # Website Admin dan Guru (React + TypeScript)
+│   ├── api/                  # Backend NestJS, modul domain, dan skema Prisma
+│   ├── web/                  # Website Admin dan Guru (React + TypeScript + Vite)
 │   └── mobile/               # Aplikasi Mobile Siswa (React Native + Expo + TypeScript)
-├── packages/                 # Paket atau konfigurasi bersama (bila diperlukan)
+├── packages/                 # Paket dan konfigurasi bersama (bila diperlukan)
 ├── docker/
-│   └── nginx/                # Konfigurasi reverse proxy Nginx
+│   └── nginx/                # Konfigurasi reverse proxy Nginx dan caching media
 ├── uploads/
-│   └── soal/                 # Volume persisten untuk gambar soal yang diunggah Guru
+│   └── soal/                 # Volume persisten untuk aset gambar soal
 ├── docker-compose.yml        # Orkestrasi layanan db, api, web, dan nginx
 └── README.md
 ```
 
-### Diagram Arsitektur
+### Diagram Arsitektur Sistem
 
 ```mermaid
 flowchart LR
-    subgraph Client
+    subgraph Client[Perangkat Pengguna]
         WebClient[Browser Admin dan Guru]
         MobileClient[Aplikasi Mobile Siswa]
     end
 
     Nginx[Nginx Reverse Proxy]
 
-    subgraph DockerNetwork[Jaringan Docker Compose]
-        WebService[Service Web - React Build]
+    subgraph DockerNetwork[Infrastruktur Sekolah - Docker Compose]
+        WebService[Service Web - React SPA]
         ApiService[Service API - NestJS]
         UploadsVol[(Volume Persisten /uploads)]
         Database[(MariaDB)]
     end
 
-    WebClient -->|HTTP/HTTPS| Nginx
-    MobileClient -->|HTTP/HTTPS| Nginx
+    WebClient -->|HTTP / HTTPS| Nginx
+    MobileClient -->|HTTP / HTTPS| Nginx
 
-    Nginx -->|/ - Aset Statis| WebService
-    Nginx -->|/api - REST & SSE| ApiService
-    Nginx -->|/uploads - Gambar Soal| UploadsVol
+    Nginx -->|/| WebService
+    Nginx -->|/api| ApiService
+    Nginx -->|/uploads| UploadsVol
 
     ApiService -->|Prisma ORM| Database
-    ApiService -->|Baca/Tulis Gambar| UploadsVol
+    ApiService -->|Tulis & Validasi Media| UploadsVol
 ```
 
 ---
 
-## Skema Database
+## Desain Skema Database
 
-Database menggunakan MariaDB yang dikelola melalui Prisma ORM. Entitas utama dibagi menjadi lima kelompok fungsional:
+Database relasional MariaDB dirancang untuk menjaga konsistensi kepemilikan data, keutuhan snapshot ujian, serta auditabilitas sesi siswa.
 
-### Daftar Entitas dan Peran Tabel
+### Ringkasan Entitas Utama
 
-| Entitas | Peran Utama |
-|---|---|
-| `User` | Menyimpan kredensial login, peran (`ADMIN`, `GURU`, `SISWA`), dan status aktif akun. |
-| `Admin` | Profil akun administrator ujian. |
-| `Guru` | Profil akun guru pembuat Mata Ujian dan soal. |
-| `Siswa` | Profil siswa, relasi kelas, serta metadata device binding (`deviceId`, `deviceBoundAt`). |
-| `Jurusan` | Data jurusan sekolah (opsional, umumnya digunakan pada jenjang SMK). |
-| `Kelas` | Data rombongan belajar yang dapat terhubung dengan `Jurusan`. |
-| `MataPelajaran` | Master data mata pelajaran sekolah. |
-| `GuruMataPelajaran` | Tabel penghubung penugasan Guru terhadap kombinasi Mata Pelajaran, Kelas, dan Jurusan (opsional). |
-| `MataUjian` | Wadah kumpulan soal yang dibuat dan dimiliki oleh seorang Guru berdasarkan penugasannya. |
-| `Soal` | Data pertanyaan asli, jenis soal (`PG`, `PGK`, `BENAR_SALAH`), dan URL gambar opsional. |
-| `PilihanJawaban` | Opsi jawaban asli beserta penanda kunci jawaban benar. |
-| `PelaksanaanUjian` | Jadwal pelaksanaan ujian (`waktuMulai`, `waktuSelesai`, `durasiMenit`) yang dibuat oleh Admin. |
-| `KodeUjian` | Menyimpan kode ujian 6 digit bersama dan status aktif/penghapusan manual untuk satu `PelaksanaanUjian`. |
-| `PelaksanaanUjianKelas` | Tabel penghubung many-to-many antara `PelaksanaanUjian` dan `Kelas` peserta. |
-| `SoalSnapshot` | Salinan statis soal pada saat `PelaksanaanUjian` dibuat. |
-| `PilihanJawabanSnapshot` | Salinan statis opsi jawaban dan kunci jawaban dari `SoalSnapshot`. |
-| `SesiUjian` | Menyimpan sesi aktif siswa, urutan acak stabil, batas waktu server, status pengerjaan, pelanggaran, kendala teknis, keputusan Admin, dan `deviceId`. |
-| `JawabanSiswa` | Menyimpan jawaban siswa per `SoalSnapshot` beserta penanda ragu-ragu. |
-| `HasilUjian` | Menyimpan status kehadiran, keterangan Admin, nilai akhir, dan detail skor per soal. |
+| Kelompok | Entitas | Peran dalam Sistem |
+|---|---|---|
+| Pengguna & Organisasi | `User`, `Admin`, `Guru`, `Siswa`, `Jurusan`, `Kelas`, `MataPelajaran` | Kredensial akun, peran, struktur akademik sekolah (Jurusan opsional), dan metadata *device binding* siswa. |
+| Penugasan & Bank Soal | `GuruMataPelajaran`, `MataUjian`, `Soal`, `PilihanJawaban` | Ruang lingkup penugasan Guru, kepemilikan Mata Ujian, serta penyimpanan soal asli beserta kunci jawaban. |
+| Pelaksanaan & Snapshot | `PelaksanaanUjian`, `KodeUjian`, `PelaksanaanUjianKelas`, `SoalSnapshot`, `PilihanJawabanSnapshot` | Jadwal ujian, kode 6 digit bersama, relasi kelas peserta, dan salinan statis soal untuk menjamin integritas ujian. |
+| Sesi & Evaluasi | `SesiUjian`, `JawabanSiswa`, `HasilUjian` | Pelacakan waktu server, urutan acak stabil, jawaban *autosave*, catatan pelanggaran/kendala, kehadiran, dan skor akhir. |
 
-### Ringkasan Relasi Antarentitas
-
-- Setiap `User` memiliki satu peran yang berelasi dengan `Admin`, `Guru`, atau `Siswa`.
-- `Siswa` berada pada satu `Kelas`, dan `Kelas` dapat berelasi dengan satu `Jurusan` (opsional).
-- `GuruMataPelajaran` menghubungkan `Guru`, `MataPelajaran`, `Kelas`, dan `Jurusan` (opsional) dengan batasan satu kombinasi Mata Pelajaran dan Kelas/Jurusan hanya boleh dimiliki satu Guru.
-- `MataUjian` dimiliki oleh satu `Guru` dan mengacu pada `MataPelajaran` serta cakupan `Kelas`/`Jurusan` sesuai penugasan.
-- Satu `MataUjian` memiliki banyak `Soal`, dan setiap `Soal` memiliki banyak `PilihanJawaban`.
-- Satu `PelaksanaanUjian` mengacu pada satu `MataUjian`, memiliki tepat satu `KodeUjian`, berelasi ke banyak `Kelas` melalui `PelaksanaanUjianKelas`, serta membekukan soal ke dalam `SoalSnapshot` dan `PilihanJawabanSnapshot`.
-- `SesiUjian` mengaitkan `Siswa` dengan `PelaksanaanUjian`, mencatat `JawabanSiswa` yang mengacu pada `SoalSnapshot`.
-- `HasilUjian` menyimpan rekap nilai dan status kehadiran untuk setiap pasangan `Siswa` dan `PelaksanaanUjian`.
-
-### Diagram ERD
+### Diagram Relasi Entitas (ERD)
 
 ```mermaid
 erDiagram
@@ -228,52 +214,45 @@ erDiagram
 
 ---
 
-## Alur Pengguna
+## Alur Operasional End-to-End
 
-### Alur Admin
+### 1. Alur Admin Ujian
+1. Login ke portal website dan kelola data master (Siswa via input manual/impor Excel, Guru, Kelas, Jurusan opsional, dan Mata Pelajaran).
+2. Tetapkan penugasan Guru berdasarkan kombinasi Mata Pelajaran dan Kelas/Jurusan (sistem menolak penugasan ganda).
+3. Tinjau informasi umum Mata Ujian yang telah dibuat Guru tanpa membuka isi soal atau kunci jawaban.
+4. Buat Pelaksanaan Ujian dengan memilih Mata Ujian yang layak dan kelas peserta; sistem otomatis membuat snapshot soal dan menerbitkan satu kode ujian 6 digit bersama.
+5. Serahkan kode ujian kepada Pengawas Ruangan dan pantau sesi secara real-time melalui halaman Monitoring Sesi.
+6. Berikan keputusan **Setujui** atau **Tolak** pada sesi terkunci, lakukan reset perangkat bila diperlukan, dan catat status kehadiran siswa berdasarkan laporan Pengawas.
+7. Tinjau rekap nilai per kelas dan unduh laporan dalam format `.xlsx`.
 
-1. Admin login ke Website UjianBersama.
-2. Mengelola data master (Siswa, Guru, Kelas, Jurusan opsional, dan Mata Pelajaran).
-3. Menetapkan penugasan Guru berdasarkan Mata Pelajaran dan Kelas/Jurusan.
-4. Melihat informasi Mata Ujian yang telah dibuat Guru (tanpa melihat isi soal dan kunci jawaban).
-5. Membuat Pelaksanaan Ujian dengan memilih Mata Ujian yang memenuhi syarat dan kelas peserta; sistem membuat snapshot soal dan menerbitkan satu kode ujian 6 digit bersama.
-6. Membagikan kode ujian kepada Pengawas Ruangan dan mengelola status kode (termasuk opsi Hapus Kode jika diperlukan).
-7. Memantau sesi ujian secara real-time, memproses keputusan Setujui/Tolak untuk pelanggaran atau kendala teknis, serta melakukan reset perangkat jika diperlukan.
-8. Mencatat status kehadiran siswa berdasarkan laporan Pengawas Ruangan.
-9. Mengakses rekap hasil ujian per kelas dan mengekspornya ke format `.xlsx`.
+### 2. Alur Guru
+1. Login ke portal website dan tinjau daftar penugasan Mata Pelajaran serta Kelas/Jurusan yang menjadi tanggung jawabnya.
+2. Buat Mata Ujian sesuai ruang lingkup penugasan yang tersedia.
+3. Susun soal PG, PGK, dan Benar/Salah lengkap dengan format teks, tabel, notasi rumus, foto soal opsional, dan kunci jawaban.
+4. Sistem memvalidasi kelengkapan soal (khususnya ketentuan PGK) sebelum menyimpan ke bank soal internal Mata Ujian.
+5. Setelah Admin membuat Pelaksanaan Ujian, seluruh soal otomatis di-snapshot sehingga perubahan lanjutan pada soal asli tidak mengganggu ujian yang berjalan.
 
-### Alur Guru
+### 3. Alur Siswa
+1. Login melalui aplikasi mobile menggunakan akun dari Admin (sistem mengikat akun ke perangkat yang digunakan).
+2. Masukkan kode ujian 6 digit yang diberikan Pengawas Ruangan.
+3. Backend memvalidasi keberadaan kode, status kode, jadwal aktif, dan keanggotaan kelas siswa.
+4. Periksa rincian ujian pada halaman Verifikasi Ujian dan tekan **Siap Ujian**.
+5. Kerjakan satu soal per halaman dengan pengacakan stabil, timer server, dan penyimpanan jawaban otomatis (*autosave*).
+6. Akhiri ujian melalui modal konfirmasi, atau biarkan sesi berakhir otomatis saat batas waktu server tercapai.
 
-1. Guru login ke Website UjianBersama.
-2. Melihat daftar penugasan Mata Pelajaran dan Kelas/Jurusan yang diberikan Admin.
-3. Membuat Mata Ujian berdasarkan penugasan yang tersedia.
-4. Menginput soal (PG, PGK, atau Benar/Salah) beserta pilihan jawaban, kunci jawaban, notasi rumus, dan gambar opsional.
-5. Sistem memvalidasi kelengkapan soal (khususnya ketentuan PGK) dan menyimpan soal ke dalam bank soal internal Mata Ujian.
-6. Saat Admin membuat Pelaksanaan Ujian menggunakan Mata Ujian tersebut, sistem menyalin seluruh soal ke dalam tabel snapshot secara otomatis.
-
-### Alur Siswa
-
-1. Siswa membuka Aplikasi Mobile UjianBersama dan login menggunakan akun dari Admin (sistem mengikat akun ke perangkat yang digunakan).
-2. Memasukkan kode ujian 6 digit yang diberikan Pengawas Ruangan.
-3. Backend memvalidasi keberadaan kode, status kode, jadwal pelaksanaan, serta keanggotaan kelas siswa.
-4. Siswa memeriksa informasi ujian pada halaman Verifikasi Ujian dan menekan tombol Siap Ujian.
-5. Sistem memulai sesi, mengacak urutan soal dan opsi jawaban (PG/PGK) satu kali secara stabil, dan menjalankan timer server.
-6. Siswa mengerjakan satu soal per halaman dengan penyimpanan jawaban otomatis (autosave).
-7. Siswa menyelesaikan ujian melalui modal konfirmasi, atau sesi berakhir otomatis saat batas waktu server tercapai.
-
-### Diagram Alur Pengguna
+### Diagram Alur Terpadu
 
 ```mermaid
 flowchart TD
     subgraph AdminFlow[Alur Admin]
-        A1[Kelola Master Data & Penugasan Guru] --> A2[Buat Pelaksanaan Ujian]
-        A2 --> A3[Sistem Buat Snapshot & Kode 6 Digit]
-        A3 --> A4[Monitoring Real-Time & Keputusan Sesi]
-        A4 --> A5[Catat Kehadiran & Ekspor Hasil .xlsx]
+        A1[Kelola Master Data & Penugasan] --> A2[Buat Pelaksanaan Ujian]
+        A2 --> A3[Snapshot Soal & Kode 6 Digit]
+        A3 --> A4[Monitoring Real-Time & Keputusan]
+        A4 --> A5[Catat Kehadiran & Ekspor .xlsx]
     end
 
     subgraph GuruFlow[Alur Guru]
-        G1[Lihat Penugasan Mapel & Kelas/Jurusan] --> G2[Buat Mata Ujian]
+        G1[Lihat Penugasan Mapel & Kelas] --> G2[Buat Mata Ujian]
         G2 --> G3[Input Soal, Gambar, Rumus & Kunci]
         G3 --> A2
     end
@@ -281,205 +260,150 @@ flowchart TD
     subgraph SiswaFlow[Alur Siswa]
         S1[Login & Device Binding] --> S2[Input Kode Ujian 6 Digit]
         S2 --> S3[Validasi Kode, Jadwal & Kelas]
-        S3 --> S4[Verifikasi Ujian]
+        S3 --> S4[Verifikasi Informasi Ujian]
         S4 --> S5[Kerjakan Soal dengan Autosave]
-        S5 --> S6[Selesai / Timer Habis]
+        S5 --> S6[Selesai / Batas Waktu Server]
         S6 --> A5
     end
 ```
 
 ---
 
-## Aturan Penting Sistem
+## Kebijakan Keamanan, Integritas, dan Penilaian
 
-### Hak Akses dan Kepemilikan Data
+### 1. Device Binding (Satu Akun Satu Perangkat)
+* Setiap akun siswa hanya dapat diikat pada satu identitas perangkat (`deviceId`) pada satu waktu.
+* Percobaan login dari perangkat lain ditolak langsung di backend.
+* Reset ikatan perangkat hanya dapat dilakukan oleh Admin melalui halaman data siswa untuk alasan sah (seperti perangkat rusak atau hilang), dan seluruh aktivitas dicatat untuk kebutuhan audit.
 
-| Ketentuan | Admin | Guru | Siswa |
-|---|---|---|---|
-| Melihat informasi umum Mata Ujian | Ya (seluruhnya) | Ya (miliknya sendiri) | Hanya saat verifikasi ujian |
-| Melihat daftar soal, isi soal, dan kunci jawaban | Tidak | Ya (miliknya sendiri) | Hanya soal snapshot tanpa kunci |
-| Membuat dan mengelola Pelaksanaan Ujian | Ya | Tidak | Tidak |
-| Mengelola penugasan dan reset perangkat siswa | Ya | Tidak | Tidak |
-| Monitoring sesi dan keputusan kelanjutan | Ya | Tidak | Tidak |
-| Melihat dan mengekspor hasil ujian (`.xlsx`) | Ya | Tidak | Tidak |
+### 2. Pelanggaran, Kendala Teknis, dan Status Sesi
+Aktivitas yang dihitung sebagai pelanggaran selama sesi berlangsung meliputi berpindah aplikasi, panggilan telepon (masuk maupun keluar), munculnya notifikasi sistem (termasuk baterai lemah dan pesan masuk), membuka panel notifikasi/pusat kontrol, serta mengunci layar perangkat.
 
-Validasi peran dan kepemilikan wajib diterapkan di backend pada setiap endpoint, tidak hanya melalui penyembunyian tampilan di frontend.
+| Kejadian | Tindakan Sistem | Status Pengerjaan |
+|---|---|---|
+| Pelanggaran pertama | Menampilkan peringatan dan mencatat pelanggaran ke-1. | `SEDANG_MENGERJAKAN` |
+| Pelanggaran kedua | Mengunci sesi sambil mempertahankan jawaban tersimpan. Timer server tetap berjalan tanpa dijeda. | `BELUM_SELESAI` |
+| Kendala teknis (koneksi/HP restart) | Sesi dihentikan sementara hingga Admin meninjau bukti laporan siswa. | `BELUM_SELESAI` |
+| Admin menyetujui kelanjutan | Siswa melanjutkan pengerjaan menggunakan sisa waktu server. | `SEDANG_MENGERJAKAN` |
+| Admin menolak kelanjutan | Sesi diakhiri dan dinilai berdasarkan jawaban yang tersimpan (alasan penolakan wajib dicatat). | `BELUM_SELESAI` |
+| Selesai normal / waktu habis | Sesi ditutup dan nilai dihitung otomatis. | `SELESAI` |
 
-### Device Binding (Satu Akun Satu Perangkat)
+*Penghapusan kode ujian secara manual oleh Admin hanya mencegah siswa baru masuk dan tidak menghentikan sesi siswa yang sedang aktif.*
 
-1. Saat siswa login pertama kali, backend mengikat akun dengan identitas perangkat (`deviceId`) dan mencatat waktu pengikatan (`deviceBoundAt`).
-2. Login dari perangkat lain ditolak oleh backend selama ikatan perangkat masih aktif.
-3. Backend memvalidasi kecocokan perangkat pada setiap permintaan yang berkaitan dengan sesi ujian.
-4. Reset ikatan perangkat hanya dapat dilakukan oleh Admin melalui website untuk alasan sah (seperti HP rusak atau hilang).
-
-### Definisi Pelanggaran dan Sanksi
-
-Aktivitas yang dihitung sebagai pelanggaran selama sesi ujian meliputi:
-
-- Berpindah ke aplikasi lain atau membuka tab/layar beranda.
-- Menerima atau melakukan panggilan telepon (masuk maupun keluar).
-- Munculnya notifikasi sistem, termasuk notifikasi baterai lemah, pesan masuk, dan notifikasi aplikasi lain.
-- Membuka panel notifikasi atau pusat kontrol.
-- Mematikan layar atau mengunci perangkat saat sesi berlangsung.
-
-Sanksi pelanggaran:
-
-- **Pelanggaran pertama:** Sistem menampilkan peringatan dan mencatat pelanggaran pertama.
-- **Pelanggaran kedua:** Sesi dikunci, status pengerjaan berubah menjadi `BELUM_SELESAI`, jawaban tetap tersimpan, dan timer server tetap berjalan tanpa dijeda sambil menunggu keputusan Admin (`Setujui` untuk melanjutkan sisa waktu atau `Tolak` untuk mengakhiri sesi).
-
-### Aturan Jadwal dan Timer Server
-
-Batas akhir sesi setiap siswa dihitung oleh server menggunakan rumus:
+### 3. Timer Server dan Jadwal
+Batas akhir pengerjaan setiap siswa ditentukan sepenuhnya oleh waktu server:
 
 ```text
 batasAkhirSesi = min(waktuMulaiSesi + durasiUjian, waktuSelesaiPelaksanaan)
 ```
 
-Penghapusan kode ujian secara manual hanya mencegah siswa baru memulai ujian dan tidak menghentikan sesi siswa yang sedang aktif.
+### 4. Standar Penilaian Otomatis
+Seluruh jenis soal memiliki bobot maksimal seragam (`M = 1`) tanpa pembobotan manual per butir.
 
-### Rumus Penilaian
-
-Seluruh jenis soal memiliki skor maksimal yang sama (`M = 1`). Tidak ada pembobotan manual per soal.
-
-**Nilai Akhir:**
-
-```text
-Nilai Akhir = (Total Skor Diperoleh / Total Skor Maksimal) x 100
-```
-
-**PG dan Benar/Salah:**
-
-- Jawaban benar: `1`
-- Jawaban salah: `0`
-- Tidak dijawab: `0`
-
-**Pilihan Ganda Kompleks (PGK):**
-
-Soal PGK wajib memiliki 4 atau 5 pilihan, minimal 2 kunci jawaban benar (`K >= 2`), dan minimal 1 pilihan pengecoh (`P >= 1`).
-
-```text
-Skor PGK = max(0, ((B / K) - (S / P)) x 1)
-```
-
-Keterangan:
-- `B` = jumlah jawaban benar yang dipilih siswa.
-- `K` = total kunci jawaban benar pada soal.
-- `S` = jumlah pilihan pengecoh yang dipilih siswa.
-- `P` = total pilihan pengecoh pada soal.
-
-Skor minimum adalah `0` (tidak boleh negatif). Nilai akhir ditampilkan dan diekspor maksimal dua angka desimal dengan koma sebagai pemisah desimal.
+* **Nilai Akhir:**
+  ```text
+  Nilai Akhir = (Total Skor Diperoleh / Total Skor Maksimal) x 100
+  ```
+* **Pilihan Ganda (PG) dan Benar/Salah:** Benar = `1`, Salah = `0`, Tidak dijawab = `0`.
+* **Pilihan Ganda Kompleks (PGK):** Wajib memiliki 4 atau 5 pilihan, minimal 2 kunci benar (`K >= 2`), dan minimal 1 pengecoh (`P >= 1`).
+  ```text
+  Skor PGK = max(0, ((B / K) - (S / P)) x 1)
+  ```
+  Dengan `B` = jawaban benar dipilih, `K` = total kunci benar, `S` = pilihan pengecoh dipilih, dan `P` = total pilihan pengecoh. Skor minimum adalah `0`. Perhitungan menggunakan presisi penuh secara internal dan dibulatkan maksimal dua angka desimal berkoma pada tampilan maupun ekspor `.xlsx`.
 
 ---
 
-## Cara Menjalankan Proyek
+## Panduan Instalasi dan Deployment
 
 ### Prasyarat
-
-- Node.js versi 20 atau 22 (direkomendasikan sesuai image container).
-- Package manager `pnpm`.
-- Docker dan Docker Compose.
-- Git.
-- Expo Go atau emulator Android/iOS untuk menguji aplikasi mobile siswa.
+* Node.js versi 20 atau 22 dan `pnpm`.
+* Docker dan Docker Compose.
+* Git.
+* Expo Go atau emulator Android/iOS untuk pengujian aplikasi mobile siswa.
 
 ### Konfigurasi Environment (`.env`)
 
-Siapkan file `.env` pada root proyek maupun pada masing-masing aplikasi sesuai kebutuhan lingkungan:
-
-Contoh variabel untuk backend / Docker Compose:
+Contoh variabel lingkungan untuk layanan server / Docker Compose:
 
 ```env
 # Database MariaDB
-MYSQL_ROOT_PASSWORD=root_password_anda
+MYSQL_ROOT_PASSWORD=root_password_kuat
 MYSQL_DATABASE=ujianbersama
 MYSQL_USER=ujianbersama
-MYSQL_PASSWORD=password_db_anda
-DATABASE_URL="mysql://ujianbersama:password_db_anda@db:3306/ujianbersama"
+MYSQL_PASSWORD=password_db_kuat
+DATABASE_URL="mysql://ujianbersama:password_db_kuat@db:3306/ujianbersama"
 
 # Backend NestJS
 PORT=3000
-JWT_SECRET=ganti_dengan_secret_yang_kuat
+JWT_SECRET=secret_jwt_yang_panjang_dan_acak
 JWT_EXPIRES_IN=1d
 
-# Nginx / Host Port
+# Port Akses Nginx pada Host
 APP_PORT=8090
 ```
 
-Contoh variabel untuk aplikasi mobile (`apps/mobile/.env`):
+Contoh variabel lingkungan untuk aplikasi mobile (`apps/mobile/.env`):
 
 ```env
 EXPO_PUBLIC_API_BASE_URL=http://<IP_SERVER_SEKOLAH>:8090/api
 ```
 
-Catatan: Ganti `<IP_SERVER_SEKOLAH>` dengan alamat IP lokal server sekolah (jangan gunakan `localhost` saat menguji melalui perangkat fisik).
+*Gunakan alamat IP lokal/domain server sekolah yang dapat dijangkau oleh perangkat siswa, bukan `localhost`.*
 
-### Menjalankan dengan Docker Compose
-
-Jalankan perintah berikut dari root proyek `UjianBersama`:
+### Deployment dengan Docker Compose
 
 ```bash
-# 1. Buat folder volume persisten untuk gambar soal (jika belum ada)
+# 1. Siapkan direktori volume persisten untuk foto soal
 mkdir -p uploads/soal
 
 # 2. Build dan jalankan seluruh layanan (db, api, web, nginx)
 docker compose up -d --build
 
-# 3. Periksa status seluruh container
+# 3. Verifikasi status container
 docker compose ps
 
-# 4. Periksa log layanan API
+# 4. Pantau log backend API
 docker compose logs -f api
 ```
 
-Setelah seluruh layanan berjalan, akses website Admin dan Guru melalui:
-
-```text
-http://localhost:8090
-```
-
-Apabila terdapat perubahan konfigurasi volume pada `docker-compose.yml`, gunakan perintah berikut agar mount baru terpasang pada container:
-
-```bash
-docker compose up -d --force-recreate nginx
-```
+Website Admin dan Guru dapat diakses melalui `http://localhost:8090` (atau IP server pada port yang dikonfigurasi). Apabila terdapat perubahan konfigurasi volume pada `docker-compose.yml`, jalankan `docker compose up -d --force-recreate nginx` agar mount volume baru terpasang ke dalam container.
 
 ### Menjalankan Mode Development
 
-#### 1. Backend (`apps/api`)
-
 ```bash
+# Backend API (apps/api)
 cd apps/api
 pnpm install
 npx prisma generate
 npx prisma migrate dev
 pnpm run start:dev
-```
 
-#### 2. Website Admin dan Guru (`apps/web`)
-
-```bash
+# Website Admin dan Guru (apps/web)
 cd apps/web
 pnpm install
 pnpm run dev
-```
 
-#### 3. Aplikasi Mobile Siswa (`apps/mobile`)
-
-```bash
+# Aplikasi Mobile Siswa (apps/mobile)
 cd apps/mobile
 pnpm install
 npx expo start -c
 ```
 
-Opsi `-c` digunakan untuk membersihkan cache Metro bundler saat terdapat perubahan kode atau variabel environment.
+---
+
+## Operasional, Backup, dan Pemulihan Data
+
+Untuk menjaga keberlangsungan data sekolah, lakukan pencadangan berkala terhadap **dua komponen utama**:
+
+1. **Database MariaDB:** Lakukan *dump* rutin menggunakan `mariadb-dump` / `mysqldump` dari container `db` ke penyimpanan eksternal yang aman.
+2. **Volume Media Soal (`./uploads/soal/`):** Sertakan direktori `./uploads/` dalam jadwal backup agar seluruh foto soal tetap tersedia saat dilakukan pemulihan server.
 
 ---
 
-## Lisensi dan Kontribusi
+## Lisensi dan Dukungan
 
 ### Lisensi
+Informasi lisensi komersial dan distribusi resmi UjianBersama mengikuti ketentuan pemilik proyek (belum dipublikasikan).
 
-Informasi lisensi resmi proyek UjianBersama belum ditetapkan (placeholder). Seluruh hak cipta dan ketentuan distribusi mengikuti kebijakan pemilik proyek.
-
-### Kontribusi
-
-Panduan kontribusi eksternal belum dibuka (placeholder). Untuk pengembangan internal, setiap perubahan wajib mengikuti urutan tahapan implementasi, menjaga konsistensi antara database, backend, website, dan aplikasi mobile, serta mengacu pada dokumen spesifikasi resmi `spesifikasi-ujianbersama.md`.
+### Kebijakan Kontribusi dan Pengembangan
+Pengembangan internal wajib mengacu penuh pada dokumen spesifikasi resmi **`spesifikasi-ujianbersama.md`** (*Single Source of Truth*), menjaga konsistensi antara skema database MariaDB/Prisma, API NestJS, website Admin/Guru, dan aplikasi mobile siswa, serta memprioritaskan keamanan hak akses dan stabilitas untuk kapasitas 3.000 siswa aktif bersamaan per sekolah.
